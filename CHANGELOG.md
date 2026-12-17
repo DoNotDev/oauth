@@ -1,5 +1,9 @@
 # @donotdev/oauth
 
+## 0.5.0
+
+- No change; version aligned with the framework.
+
 ## 0.1.43
 
 ### Patch Changes
