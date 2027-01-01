@@ -31,6 +31,8 @@ export const exchangeToken = createExchangeToken(['github', 'google']);
 export const refreshToken = createRefreshToken(['github', 'google']);
 ```
 
+**Vercel:** `functions/src/api/oauth/exchangeToken.ts` (scaffolded) serves `/api/oauth/exchangeToken`, the route `useOAuth` calls when no callable provider is registered. It requires a signed-in user: the client sends their token. Mastodon has no common server: set `MASTODON_INSTANCE_URL` (server-side), the only instance the client secret is sent to.
+
 **Available:** `github`, `google`, `spotify`, `discord`, `twitch`, `reddit`, `linkedin`, `slack`, `notion`, `medium`, `twitter`, `mastodon`, `youtube`
 
 **OAuth Provider Dashboard:** Create OAuth apps, copy Client IDs, configure redirect URIs.
@@ -48,7 +50,7 @@ import { OAuthConnectionModal } from '@donotdev/oauth';
 const connect = useOAuth('connect');
 const disconnect = useOAuth('disconnect');
 const isConnected = useOAuth('isConnected');
-const loading = useOAuth('loading');
+const status = useOAuth('status');  // 'initializing' | 'ready' | 'degraded' | 'error'
 const error = useOAuth('error');
 
 await connect('github', { purpose: 'api-access' });  // Purpose: 'authentication' | 'api-access'
@@ -63,6 +65,8 @@ const connected = isConnected('github');
 ```
 
 **Pre-configured:** Auto-discovers enabled providers, handles PKCE flow, token refresh, callbacks.
+
+Connections and tokens belong to the signed-in user (`@donotdev/auth`): sign-out and account switch remove them.
 
 ---
 

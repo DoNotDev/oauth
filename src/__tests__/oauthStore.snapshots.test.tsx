@@ -51,8 +51,6 @@ describe('OAuth convenience hook snapshots', () => {
     const html = renderToString(tree);
     expect(selections).toEqual([missing]);
 
-    // Change live data after SSR but before hydration. Imperative getters must
-    // keep seeing live state, even when called on an older snapshot.
     useOAuthStore.getState().setPartnerConnected('github', liveCredentials, 'authentication');
     expect(serverState.getCredentials('github')).toBe(liveCredentials);
     expect(serverState.getPartnerState('github')).toBe(useOAuthStore.getState().partners.github);

@@ -1,5 +1,4 @@
 'use client';
-// packages/features/oauth/src/useOAuth.ts
 
 /**
  * @fileoverview useOAuth Hook - Property-Based Access to OAuth State and Methods
@@ -13,7 +12,7 @@
  * @author AMBROISE PARK Consulting
  */
 
-import { useCallback } from 'react';
+import { useCallback, useMemo } from 'react';
 
 import {
   DEGRADED_OAUTH_API,
@@ -42,10 +41,6 @@ import type {
 
 import { useOAuthStore } from './oauthStore';
 
-// =============================================================================
-// Module-level guards for error notification deduplication
-// Reset after a cooldown so subsequent errors aren't permanently silenced.
-// =============================================================================
 const ERROR_DEDUP_COOLDOWN_MS = 10_000;
 let connectErrorNotified = 0;
 let disconnectErrorNotified = 0;
@@ -65,7 +60,6 @@ function isDirectStoreKey(key: keyof OAuthAPI): key is OAuthStoreKey {
   return DIRECT_STORE_KEYS.has(key);
 }
 
-// Store keys (state that comes from Zustand store)
 const STORE_KEYS: Set<keyof OAuthAPI> = new Set<keyof OAuthAPI>([
   ...DIRECT_STORE_KEYS,
   'connectedPartners',
@@ -110,11 +104,6 @@ const STORE_KEYS: Set<keyof OAuthAPI> = new Set<keyof OAuthAPI>([
  */
 export function useOAuth<K extends keyof OAuthAPI>(key: K): OAuthAPI[K] {
   const canProceed = useFeatureConsent(FRAMEWORK_FEATURES.OAUTH);
-
-  // ==========================================================================
-  // Service Methods (Async - OAuth operations)
-  // ✅ ALL useCallback hooks MUST be called unconditionally (Rules of Hooks)
-  // ==========================================================================
 
   const connect = useCallback(
     async (partnerId: OAuthPartnerId, options?: ConnectOptions) => {
@@ -161,12 +150,10 @@ export function useOAuth<K extends keyof OAuthAPI>(key: K): OAuthAPI[K] {
           'Failed to redirect to OAuth provider'
         );
 
-        // W1: reset loading on success path (redirect may not navigate in test/mock environments)
         const successState = useOAuthStore.getState();
         successState.setLoading(false);
         successState.setPartnerConnecting(partnerId, false);
 
-        // Reset error notification flag on success
         connectErrorNotified = 0;
       } catch (error) {
         const state = useOAuthStore.getState();
@@ -176,7 +163,6 @@ export function useOAuth<K extends keyof OAuthAPI>(key: K): OAuthAPI[K] {
         const errorMessage =
           error instanceof Error ? error.message : 'Failed to connect';
 
-        // Dedup error notifications with cooldown
         if (Date.now() - connectErrorNotified > ERROR_DEDUP_COOLDOWN_MS) {
           handleError(error, {
             userMessage: `Failed to connect to ${partnerId}. Please try again.`,
@@ -207,7 +193,6 @@ export function useOAuth<K extends keyof OAuthAPI>(key: K): OAuthAPI[K] {
         sessionStorage.removeItem(`oauth_state_${partnerId}`);
         sessionStorage.removeItem(`oauth_purpose_${partnerId}`);
 
-        // Reset error notification flag on success
         disconnectErrorNotified = 0;
       } catch (error) {
         const state = useOAuthStore.getState();
@@ -215,7 +200,6 @@ export function useOAuth<K extends keyof OAuthAPI>(key: K): OAuthAPI[K] {
         const errorMessage =
           error instanceof Error ? error.message : 'Failed to disconnect';
 
-        // Dedup error notifications with cooldown
         if (Date.now() - disconnectErrorNotified > ERROR_DEDUP_COOLDOWN_MS) {
           handleError(error, {
             userMessage: `Failed to disconnect from ${partnerId}. Please try again.`,
@@ -243,12 +227,10 @@ export function useOAuth<K extends keyof OAuthAPI>(key: K): OAuthAPI[K] {
       store.setError(null);
 
       try {
-        // Validate CSRF state — C1: reject if storedState is null (never skip check)
         const storedState = sessionStorage.getItem(`oauth_state_${partnerId}`);
         if (!storedState) {
           throw new Error('OAuth state not found — possible CSRF attack');
         }
-        // C3: storedState is prefixed with partnerId, verify it matches
         if (!storedState.startsWith(`${partnerId}_`)) {
           throw new Error(
             'OAuth state partnerId mismatch — possible CSRF attack'
@@ -266,7 +248,6 @@ export function useOAuth<K extends keyof OAuthAPI>(key: K): OAuthAPI[K] {
           throw new Error('OAuth code verifier not found');
         }
 
-        // Retrieve purpose before exchange (needed for the request)
         const purpose =
           (sessionStorage.getItem(
             `oauth_purpose_${partnerId}`
@@ -286,7 +267,6 @@ export function useOAuth<K extends keyof OAuthAPI>(key: K): OAuthAPI[K] {
         store.setPartnerConnected(partnerId, credentials, purpose);
         sessionStorage.removeItem(`oauth_${partnerId}_verifier`);
 
-        // Reset error notification flag on success
         callbackErrorNotified = 0;
       } catch (error) {
         const state = useOAuthStore.getState();
@@ -294,7 +274,6 @@ export function useOAuth<K extends keyof OAuthAPI>(key: K): OAuthAPI[K] {
         const errorMessage =
           error instanceof Error ? error.message : 'Failed to handle callback';
 
-        // Dedup error notifications with cooldown
         if (Date.now() - callbackErrorNotified > ERROR_DEDUP_COOLDOWN_MS) {
           handleError(error, {
             userMessage: `Failed to complete ${partnerId} authentication. Please try again.`,
@@ -312,10 +291,6 @@ export function useOAuth<K extends keyof OAuthAPI>(key: K): OAuthAPI[K] {
     },
     [canProceed]
   );
-
-  // ==========================================================================
-  // Store Methods (from Zustand store) - STABLE
-  // ==========================================================================
 
   const isConnected = useCallback(
     (partnerId: OAuthPartnerId) => {
@@ -343,53 +318,41 @@ export function useOAuth<K extends keyof OAuthAPI>(key: K): OAuthAPI[K] {
     getCredentials,
   };
 
-  // ==========================================================================
-  // Store Subscriptions (REACTIVE)
-  // ✅ ALWAYS subscribe to store - call hooks unconditionally
-  // ==========================================================================
-
-  // ✅ ALWAYS subscribe to store unconditionally - condition is INSIDE selector
   const storeValue = useOAuthStore((state) => {
     if (!STORE_KEYS.has(key)) return null;
-    // Handle computed values that need store methods
-    if (key === 'connectedPartners') {
-      return state.getConnectedPartners();
-    }
-    // Simple property access for direct state properties
+    if (key === 'connectedPartners') return state.partners;
     return isDirectStoreKey(key) ? state[key] : null;
   });
+  const connectedPartners = useMemo(
+    () =>
+      key === 'connectedPartners'
+        ? useOAuthStore.getState().getConnectedPartners()
+        : null,
+    [key, storeValue]
+  );
 
-  // ==========================================================================
-  // NOW conditionally return values (hooks already called above)
-  // ==========================================================================
-
-  // Graceful degradation: SSR or no consent/feature enabled → return degraded API
   if (!isClient() || !canProceed) {
     return DEGRADED_OAUTH_API[key];
   }
 
-  // Return isAvailable (true when not in degraded mode)
   if (key === 'isAvailable') {
     return true as OAuthAPI[K];
   }
 
-  // Return store value
+  if (key === 'connectedPartners') {
+    return connectedPartners as OAuthAPI[K];
+  }
+
   if (STORE_KEYS.has(key)) {
     return storeValue as OAuthAPI[K];
   }
 
-  // Return method
   if (key in methods) {
     return methods[key as keyof typeof methods] as OAuthAPI[K];
   }
 
-  // Fallback (should never happen with proper types)
   return DEGRADED_OAUTH_API[key];
 }
-
-// =============================================================================
-// Helper functions
-// =============================================================================
 
 function buildAuthUrl(
   partnerId: OAuthPartnerId,
@@ -411,7 +374,6 @@ function buildAuthUrl(
     throw new Error(`OAuth partner ${partnerId} has no auth URL configured`);
   }
 
-  // Custom scopes override schema defaults
   const scopes =
     customScopes ??
     (partnerConfig.scopes as Record<string, readonly string[]>)[purpose] ??
@@ -429,7 +391,6 @@ function buildAuthUrl(
     code_challenge_method: 'S256',
   });
 
-  // Merge additional params (e.g., login_hint, prompt)
   if (additionalParams) {
     for (const [key, value] of Object.entries(additionalParams)) {
       params.set(key, value);
@@ -441,13 +402,12 @@ function buildAuthUrl(
 
 /**
  * Exchange authorization code for tokens.
- * Uses ICallableProvider (Firebase/Supabase) if configured,
- * falls back to HTTP (Vercel/Next API routes).
+ * Uses ICallableProvider (Firebase/Supabase) if configured, else the Vercel/Next API route
+ * `/api/oauth/exchangeToken`, which requires the signed-in user's token.
  */
 async function exchangeCodeForToken(
   request: ExchangeTokenRequest
 ): Promise<OAuthCredentials> {
-  // Path 1: Callable provider (Firebase / Supabase / custom)
   if (hasProvider('callable')) {
     const result = await getProvider('callable').call<
       ExchangeTokenRequest,
@@ -456,10 +416,19 @@ async function exchangeCodeForToken(
     return normalizeCredentials(result);
   }
 
-  // Path 2: No callable → Vercel/Next (API routes at /api/*)
-  const response = await fetch('/api/oauth/exchange', {
+  const token = await getProvider('auth').getAccessToken();
+  if (!token) {
+    throw new Error(
+      'Token exchange needs a signed-in user: sign in, then connect the service again.'
+    );
+  }
+
+  const response = await fetch('/api/oauth/exchangeToken', {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${token}`,
+    },
     body: JSON.stringify(request),
   });
 
@@ -482,22 +451,18 @@ function normalizeCredentials(data: unknown): OAuthCredentials {
 
   const obj = data as Record<string, unknown>;
 
-  // Firebase callable: { success, credentials: { accessToken, ... } }
   if (obj.credentials && typeof obj.credentials === 'object') {
     return validateCredentials(obj.credentials as Record<string, unknown>);
   }
 
-  // Vercel wrapped: { success, data: { access_token, ... } }
   if (obj.data && typeof obj.data === 'object') {
     return mapSnakeToCamel(obj.data as Record<string, unknown>);
   }
 
-  // Direct camelCase: { accessToken, ... }
   if (typeof obj.accessToken === 'string') {
     return validateCredentials(obj);
   }
 
-  // Direct snake_case: { access_token, ... }
   if (typeof obj.access_token === 'string') {
     return mapSnakeToCamel(obj);
   }

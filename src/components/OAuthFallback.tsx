@@ -1,5 +1,3 @@
-// packages/features/oauth/src/components/OAuthFallback.tsx
-
 /**
  * @fileoverview OAuth Fallback Component
  * @description Graceful fallback when OAuth is not available or fails to load
@@ -14,7 +12,7 @@ import { isFeatureAvailable, FRAMEWORK_FEATURES } from '@donotdev/core';
 
 /** Props for the OAuthFallback component. */
 export interface OAuthFallbackProps {
-  /** Custom message to display */
+  /** Message to display. Default: `featureFallback.message` in the UI language */
   message?: string;
   /** Whether to show a connect button (will be disabled) */
   showConnectButton?: boolean;
@@ -31,7 +29,7 @@ export interface OAuthFallbackProps {
  * @author AMBROISE PARK Consulting
  */
 export function OAuthFallback({
-  message = 'OAuth connections are not available',
+  message,
   showConnectButton = false,
   className = '',
 }: OAuthFallbackProps) {
@@ -41,9 +39,7 @@ export function OAuthFallback({
       message={message}
       icon="🔗"
       showActionButton={showConnectButton}
-      actionButtonText="Connect (Unavailable)"
       className={className}
-      helpText="This feature requires OAuth to be configured."
     />
   );
 }
@@ -71,9 +67,7 @@ export function withOAuthFallback<P extends object>(
     {
       message: fallbackProps?.message,
       showActionButton: fallbackProps?.showConnectButton,
-      actionButtonText: 'Connect (Unavailable)',
       icon: '🔗',
-      helpText: 'This feature requires OAuth to be configured.',
     }
   );
 }

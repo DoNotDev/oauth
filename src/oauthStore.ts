@@ -1,5 +1,3 @@
-// packages/features/oauth/src/oauthStore.ts
-
 /**
  * @fileoverview OAuth Store - Simple Zustand store
  * @description Single source of truth for OAuth state.
@@ -8,7 +6,8 @@
  * **Architecture:**
  * - Pure Zustand store (no events)
  * - Direct updates from OAuth operations
- * - Persists OAuth connections
+ * - Persists OAuth connections, for the signed-in user only: removed at sign-out and
+ *   account switch
  * - Partner credential management
  *
  * @version 0.1.0
@@ -18,13 +17,15 @@
 
 import { createJSONStorage } from 'zustand/middleware';
 
-import { createDoNotDevStore, FEATURE_STATUS } from '@donotdev/core';
+import { createDoNotDevStore, FEATURE_STATUS, isClient } from '@donotdev/core';
 import type {
   FeatureStatus,
   OAuthCredentials,
   OAuthPartnerId,
   OAuthPurpose,
 } from '@donotdev/core';
+
+import { getAuthState, subscribeToAuth } from './authImports';
 
 /**
  * OAuth connection state for a single partner
@@ -42,17 +43,18 @@ interface OAuthPartnerState {
  * OAuth store state interface
  */
 interface OAuthState {
-  // Unified status
   status: FeatureStatus;
 
-  // Loading states (deprecated - use status)
+  /** @deprecated Use `status`. */
   loading: boolean;
   error: string | null;
 
-  // Partner connections
   partners: Record<OAuthPartnerId, OAuthPartnerState>;
+  /** The signed-in user the connections belong to; null when made signed out */
+  ownerId: string | null;
 
-  // Actions
+  /** Records who is signed in; another user's connections are removed */
+  bindUser: (userId: string | null) => void;
   setStatus: (status: FeatureStatus) => void;
   setLoading: (loading: boolean) => void;
   setError: (error: string | null) => void;
@@ -68,7 +70,6 @@ interface OAuthState {
   setPartnerDisconnected: (partnerId: OAuthPartnerId) => void;
   setPartnerError: (partnerId: OAuthPartnerId, error: string | null) => void;
 
-  // Computed getters
   isConnected: (partnerId: OAuthPartnerId) => boolean;
   getCredentials: (partnerId: OAuthPartnerId) => OAuthCredentials | null;
   getConnectedPartners: () => OAuthPartnerId[];
@@ -86,13 +87,25 @@ export const useOAuthStore = createDoNotDevStore<OAuthState>({
   name: 'oauth-store',
 
   createStore: (set, get) => ({
-    // Initial state
-    status: FEATURE_STATUS.READY, // OAuth is ready once store is created
+    status: FEATURE_STATUS.READY,
     loading: false,
     error: null,
     partners: {} as Record<OAuthPartnerId, OAuthPartnerState>,
+    ownerId: null,
 
-    // Actions
+    bindUser: (userId: string | null) => {
+      const { ownerId } = get();
+      if (userId === ownerId) return;
+      set(
+        ownerId === null
+          ? { ownerId: userId }
+          : {
+              ownerId: userId,
+              partners: {} as Record<OAuthPartnerId, OAuthPartnerState>,
+            }
+      );
+    },
+
     setStatus: (status: FeatureStatus) => set({ status }),
 
     setLoading: (loading: boolean) => set({ loading }),
@@ -166,7 +179,6 @@ export const useOAuthStore = createDoNotDevStore<OAuthState>({
         };
       }),
 
-    // Computed getters
     isConnected: (partnerId: OAuthPartnerId) => {
       const state = get();
       return state.partners[partnerId]?.isConnected || false;
@@ -190,40 +202,26 @@ export const useOAuthStore = createDoNotDevStore<OAuthState>({
     },
   }),
 
-  // sessionStorage: tokens die with tab close. Prevents XSS-accessible token persistence.
-  // Trade-off: user re-authenticates on new tab. Acceptable for OAuth partner tokens.
   persistOptions: {
     name: 'dndev-oauth-store',
     storage: createJSONStorage(() => sessionStorage),
     partialize: (state) => ({
-      // Only persist partner connections, not loading states
       partners: state.partners,
+      ownerId: state.ownerId,
     }),
   },
 });
 
-/**
- * OAuth store selector hooks for specific data
- *
- * @version 0.1.0
- * @since 0.0.1
- * @author AMBROISE PARK Consulting
- */
-export const useOAuthLoading = () => useOAuthStore((state) => state.loading);
-
-/**
- * @version 0.1.0
- * @since 0.0.1
- * @author AMBROISE PARK Consulting
- */
-export const useOAuthError = () => useOAuthStore((state) => state.error);
-
-/**
- * @version 0.1.0
- * @since 0.0.1
- * @author AMBROISE PARK Consulting
- */
-export const useOAuthPartners = () => useOAuthStore((state) => state.partners);
+// why: undefined when the app does not install @donotdev/auth (bundler stand-in): no session to follow.
+if (isClient() && typeof getAuthState === 'function') {
+  const bind = ({ status, userId }: ReturnType<typeof getAuthState>) => {
+    if (status === FEATURE_STATUS.READY) {
+      useOAuthStore.getState().bindUser(userId);
+    }
+  };
+  bind(getAuthState());
+  subscribeToAuth(bind);
+}
 
 /**
  * @version 0.1.0

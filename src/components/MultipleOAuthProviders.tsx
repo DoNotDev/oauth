@@ -1,5 +1,4 @@
 'use client';
-// packages/features/oauth/src/components/MultipleOAuthProviders.tsx
 
 /**
  * @fileoverview Multiple OAuth Providers - Auto-discovers OAuth providers
@@ -12,7 +11,13 @@
 
 import { useId } from 'react';
 
-import { Alert, type ButtonVariant, Stack, Grid } from '@donotdev/components';
+import {
+  Alert,
+  type ButtonVariant,
+  DISPLAY,
+  Stack,
+  Grid,
+} from '@donotdev/components';
 import {
   useTranslation,
   getEnabledOAuthPartners,
@@ -48,8 +53,7 @@ export interface MultipleOAuthProvidersProps {
   /** Whether buttons should take full width of their container */
   fullWidth?: boolean;
   /** Callbacks */
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any -- why: public callback; giving result a concrete type is a breaking change for consumers (any-audit)
-  onSuccess?: (result: any) => void;
+  onSuccess?: (result: unknown) => void;
   onError?: (error: Error) => void;
 }
 
@@ -75,11 +79,11 @@ export interface MultipleOAuthProvidersProps {
 const MultipleOAuthProvidersComponent: React.ComponentType<
   MultipleOAuthProvidersProps
 > = ({
-  providers = getEnabledOAuthPartners(), // ✅ Auto-discover from schema + env
+  providers = getEnabledOAuthPartners(),
   purpose = 'api-access',
   containerClassName = '',
   providerClassName = '',
-  variant = 'outline',
+  variant,
   layout = 'vertical',
   showLabels = true,
   ariaLabel,
@@ -92,7 +96,6 @@ const MultipleOAuthProvidersComponent: React.ComponentType<
   const reactId = useId();
   const componentId = id || `oauth-providers-${reactId}`;
 
-  // Show helpful message if no providers are enabled
   if (providers.length === 0) {
     return (
       <Alert title={t('noProviders')} description={t('noProvidersMessage')} />
@@ -111,11 +114,9 @@ const MultipleOAuthProvidersComponent: React.ComponentType<
           id={`${componentId}-${partnerId}-button`}
           onSuccess={onSuccess}
           onOAuthError={onError}
-        >
-          {showLabels
-            ? `${partnerId.charAt(0).toUpperCase() + partnerId.slice(1)}`
-            : null}
-        </OAuthPartnerButton>
+          variant={variant}
+          display={showLabels ? undefined : DISPLAY.COMPACT}
+        />
       )
     );
 
@@ -161,7 +162,6 @@ const MultipleOAuthProvidersComponent: React.ComponentType<
 export const MultipleOAuthProviders = withOAuthFallback(
   MultipleOAuthProvidersComponent,
   {
-    message: 'OAuth connections are not configured',
     showConnectButton: true,
   }
 );

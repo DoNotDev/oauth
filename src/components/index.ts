@@ -1,5 +1,3 @@
-// packages/features/oauth/src/components/index.ts
-
 /**
  * @fileoverview OAuth components
  * @description OAuth integration UI components

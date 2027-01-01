@@ -1,5 +1,3 @@
-// packages/features/oauth/src/components/OAuthConnectionModal.tsx
-
 /**
  * @fileoverview OAuth Connection Modal - Auto-discovers OAuth providers
  * @description Just like LoginModal but for OAuth integrations - fully plug-and-play
@@ -52,7 +50,6 @@ export function OAuthConnectionModal({
 }: OAuthConnectionModalProps) {
   const { t } = useTranslation('oauth');
 
-  // Auto-discover enabled OAuth providers (zero config!)
   const enabledProviders = getEnabledOAuthPartners();
 
   return (

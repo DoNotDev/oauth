@@ -1,5 +1,3 @@
-// packages/features/oauth/src/components/OAuthPartnerButton.tsx
-
 /**
  * @fileoverview OAuth Partner Button - OAuth button with partner icon
  * @description OAuth button that renders the partner icon (like AuthPartnerButton)
@@ -20,8 +18,9 @@ import {
   Spinner,
   PROVIDER_ICONS,
   DefaultProviderIcon,
+  type ButtonVariant,
 } from '@donotdev/components';
-import { OAUTH_PARTNERS } from '@donotdev/core';
+import { OAUTH_PARTNERS, useTranslation } from '@donotdev/core';
 import type { OAuthPartnerId, OAuthPurpose } from '@donotdev/core';
 
 import { useOAuthPartner, useOAuthStore } from '../oauthStore';
@@ -31,14 +30,15 @@ import { useOAuth } from '../useOAuth';
 export interface OAuthPartnerButtonProps {
   partnerId: OAuthPartnerId;
   purpose?: OAuthPurpose;
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any -- why: public callback; giving result a concrete type is a breaking change for consumers (any-audit)
-  onSuccess?: (result: any) => void;
+  onSuccess?: (result: unknown) => void;
   onOAuthError?: (error: Error) => void;
   className?: string;
   children?: React.ReactNode;
   disabled?: boolean;
   display?: (typeof DISPLAY)[keyof typeof DISPLAY];
   style?: CSSProperties;
+  /** Button variant (the partner's brand colors apply on top). Default: outline */
+  variant?: ButtonVariant;
 }
 
 /**
@@ -61,16 +61,15 @@ export function OAuthPartnerButton({
   disabled = false,
   display = DISPLAY.AUTO,
   style,
+  variant = BUTTON_VARIANT.OUTLINE,
   ...props
 }: OAuthPartnerButtonProps &
   Omit<ButtonHTMLAttributes<HTMLButtonElement>, 'onError' | 'onSuccess'>) {
-  // C1: use reactive store selector instead of useOAuth('isConnected') which calls getState() (non-reactive)
   const isConnectedToPartner = useOAuthStore(
     (state) => state.partners[partnerId]?.isConnected ?? false
   );
   const connect = useOAuth('connect');
   const disconnect = useOAuth('disconnect');
-  // W2: use per-partner isConnecting from store, not global status
   const partnerState = useOAuthPartner(partnerId);
   const loading = partnerState?.isConnecting ?? false;
 
@@ -88,9 +87,6 @@ export function OAuthPartnerButton({
       if (isConnectedToPartner) {
         await disconnect(partnerId);
       } else {
-        // connect() redirects the browser to the OAuth provider — onSuccess
-        // cannot run here because navigation leaves the page. The success
-        // callback only applies to disconnect and callback flows.
         await connect(partnerId, { purpose });
       }
     } catch (error) {
@@ -100,12 +96,15 @@ export function OAuthPartnerButton({
 
   const partnerName = partnerConfig?.name || partnerId;
 
-  const getButtonText = () => {
-    if (children) return children;
-    if (loading) return `Connecting to ${partnerName}...`;
-    if (isConnectedToPartner) return `Disconnect ${partnerName}`;
-    return `Connect ${partnerName}`;
-  };
+  const { t } = useTranslation('oauth');
+  const action = t(
+    loading
+      ? 'button.connecting'
+      : isConnectedToPartner
+        ? 'button.disconnect'
+        : 'button.connect',
+    { partner: partnerName }
+  );
 
   const buttonStyle = partnerConfig?.button
     ? ({
@@ -121,24 +120,18 @@ export function OAuthPartnerButton({
   return (
     <Button
       {...props}
-      variant={BUTTON_VARIANT.OUTLINE}
+      variant={variant}
       onClick={handleClick}
       disabled={disabled || loading}
       aria-busy={loading}
       display={display}
-      aria-label={
-        loading
-          ? `Connecting to ${partnerName}...`
-          : isConnectedToPartner
-            ? `Disconnect ${partnerName}`
-            : `Connect ${partnerName}`
-      }
+      aria-label={action}
       tooltip={partnerState?.error || undefined}
       style={mergedStyle}
       className={className}
       icon={loading ? <Spinner aria-label="Loading" /> : ProviderIcon}
     >
-      {display !== DISPLAY.COMPACT && getButtonText()}
+      {display !== DISPLAY.COMPACT && (children || action)}
     </Button>
   );
 }
